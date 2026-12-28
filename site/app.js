@@ -126,7 +126,7 @@ function drawMap() {
   dots.clearLayers(); marks.clear(); ring.setLatLng(here).setRadius(radius * 1609.34); pin.setLatLng(here);
   for (const c of [...results].reverse()) {
     const color = css(BELIEF[c.b][1]);
-    const m = L.circleMarker([c.y, c.x], { radius: 6, weight: 1.5, color: "#fff", fillColor: color, fillOpacity: .92 });
+    const m = L.circleMarker([c.y, c.x], c.b === "l" ? { radius: 5, weight: 2.5, color, fillColor: "#0b0b0b", fillOpacity: 1 } : { radius: 6, weight: 1.5, color: "#0b0b0b", fillColor: color, fillOpacity: .92 });
     m.bindPopup(() => `<b>${esc(c.n)}</b>${times(c)}${badge(c)}`, { autoPan: false }).on("click", () => open(c.id, true));
     m.addTo(dots); marks.set(c.id, m);
   }
@@ -223,7 +223,7 @@ async function start() {
   map = L.map("map", { preferCanvas: true }).setView(here, 10);
   L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", { maxZoom: 19, attribution: '© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>' }).addTo(map);
   ring = L.circle(here, { radius: 1, color: css("--brand"), weight: 2, fillOpacity: .04, interactive: false }).addTo(map); dots = L.layerGroup().addTo(map);
-  pin = L.marker(here, { draggable: true, title: "Drag to move your starting point", alt: "Starting point", icon: L.divIcon({ className: "", iconSize: [26, 26], iconAnchor: [13, 13], html: `<svg viewBox="0 0 26 26"><circle cx="13" cy="13" r="10" fill="#c2255c" stroke="#fff" stroke-width="3"/><circle cx="13" cy="13" r="3" fill="#fff"/></svg>` }) }).addTo(map);
+  pin = L.marker(here, { draggable: true, title: "Drag to move your starting point", alt: "Starting point", icon: L.divIcon({ className: "", iconSize: [26, 26], iconAnchor: [13, 13], html: `<svg viewBox="0 0 26 26"><circle cx="13" cy="13" r="10" fill="#0b0b0b" stroke="#fff" stroke-width="3"/><circle cx="13" cy="13" r="4" fill="#ff7f2a"/></svg>` }) }).addTo(map);
   pin.on("dragend", () => { const p = pin.getLatLng(); moveTo(p.lat, p.lng, "your point"); });
   buildFilters(); syncFilters(); moveTo(...here, hereLabel);
 
@@ -271,6 +271,5 @@ async function start() {
     map.invalidateSize(); map.fitBounds(ring.getBounds()); drawList();
   };
   phone.addEventListener("change", place); place();
-  matchMedia("(prefers-color-scheme: dark)").addEventListener("change", drawMap);
 }
 start();
