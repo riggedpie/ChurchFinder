@@ -183,6 +183,11 @@ async function start() {
   pin.on("dragend", () => { const p = pin.getLatLng(); moveTo(p.lat, p.lng, "your point"); });
   buildFilters(); syncFilters(); moveTo(...here, hereLabel);
 
+  // A shared link pasted into a tab that already has the site open changes only the hash, so apply it here.
+  addEventListener("hashchange", () => {
+    clearTimeout(timer); F = START(); radius = 15;
+    const to = restore(); $("place").value = ""; syncFilters(); moveTo(...(to || m.center), to ? "your point" : m.region);
+  });
   $("where").onsubmit = e => { e.preventDefault(); search($("place").value); };
   $("locate").onclick = () => navigator.geolocation ? navigator.geolocation.getCurrentPosition(p => moveTo(p.coords.latitude, p.coords.longitude, "you"), () => say("Your location isn't available. Enter a city or ZIP code instead.")) : say("Your browser can't share a location. Enter a city or ZIP code instead.");
   let wait; $("miles").oninput = e => { radius = +e.target.value; $("milesOut").textContent = radius + " mi"; clearTimeout(wait); wait = setTimeout(update, 16); };
