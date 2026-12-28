@@ -43,6 +43,31 @@ function passes(c, f, skip) {
   }
   return !(f.ded && !f.tags.some(k => TAGS.focus[1][k]) && !c.ded);
 }
+// Each metro is its own file, fetched only when a search reaches it.
+const loading = {};
+function load(regions) {
+  return Promise.all(regions.map(g => loading[g.id] ||= fetch(`data/${g.id}.json?v=${DB.built}`)
+    .then(r => { if (!r.ok) throw 0; return r.json(); }).then(rows => { DB.churches.push(...rows); g.ready = true; })
+    .catch(e => { delete loading[g.id]; throw e; })));
+}
+const from = (g, p) => miles(g.center[0], g.center[1], p[0], p[1]);
+async function refresh() {
+  const need = DB.regions.filter(g => !g.ready && from(g, here) <= g.radius + radius);
+  if (need.length) {
+    say(`Loading ${need.map(g => g.name).join(" and ")} churches…`);
+    try { await load(need); } catch { update(); return say("Some churches didn't load. Check your connection, then search again."); }
+  }
+  update(); coverage();
+}
+function coverage() {
+  const covered = p => DB.regions.some(g => from(g, p) <= g.radius + 1);
+  const names = DB.regions.map(g => g.name), list = names.length > 1 ? names.slice(0, -1).join(", ") + " and " + names.at(-1) : names[0];
+  const edge = [...Array(24).keys()].map(i => { const a = i * Math.PI / 12, d = radius / 69; return [here[0] + d * Math.sin(a), here[1] + d * Math.cos(a) / Math.cos(here[0] * Math.PI / 180)]; });
+  const near = DB.regions.some(g => from(g, here) < g.radius + radius);
+  say(!near ? `No results here yet. We cover ${DB.regions[0].radius} miles around ${list}.` : [here, ...edge].every(covered) ? "" : `Part of your circle is outside the area we cover: ${DB.regions[0].radius} miles around ${list}.`);
+  const home = DB.regions.reduce((a, b) => from(b, here) < from(a, here) ? b : a);
+  $("metro").value = from(home, here) <= home.radius ? home.id : "";
+}
 function update(keep) {
   if (!keep) shown = 40;
   for (const c of DB.churches) c.dist = miles(here[0], here[1], c.y, c.x);
@@ -111,7 +136,12 @@ function star(id) {
   saved.has(id) ? saved.delete(id) : saved.add(id);
   localStorage.setItem("saved", JSON.stringify([...saved])); $("nSaved").textContent = saved.size || ""; drawList();
 }
-function compare() {
+async function compare() {
+  if ([...saved].some(id => !DB.churches.some(c => c.id === id))) {
+    $("compare").innerHTML = "<p>Loading your saved churches…</p>";
+    await load(DB.regions.filter(g => !g.ready)).catch(() => {});
+  }
+  for (const c of DB.churches) c.dist = miles(here[0], here[1], c.y, c.x);
   const s = DB.churches.filter(c => saved.has(c.id));
   const row = (h, f) => `<tr><th scope="row">${h}</th>${s.map(c => `<td>${f(c)}</td>`).join("")}</tr>`;
   $("compare").innerHTML = s.length ? `<table>${row("Church", c => `<b>${esc(c.n)}</b><br><button type="button" class="link" data-drop="${esc(c.id)}">Remove</button>`)}${row("Distance", c => c.dist.toFixed(1) + " mi")}${row("Services", times)}${row("Scripture", c => badge(c) + (c.q ? `<p class="quote">“${esc(c.q)}”</p>` : ""))}${row("Tradition", c => esc(c.d))}${row("Offers", c => (c.m || []).map(k => LABEL[k]).join(", ") || "Not found")}${row("Links", c => link(c.w, "Website") || "None listed")}</table>` : "<p>Nothing saved yet. Select the star next to a church to compare it here.</p>";
@@ -136,10 +166,10 @@ function syncFilters() {
 }
 
 // ---------- Location and shareable link ----------
-function moveTo(lat, lon, label) {
-  here = [lat, lon]; hereLabel = label; openId = null; update(); map.fitBounds(ring.getBounds());
-  const m = DB.meta, off = miles(m.center[0], m.center[1], lat, lon);
-  say(off > m.radius ? `This version only covers ${m.radius} miles around ${m.region}, so there are no results here.` : off + radius > m.radius + 1 ? `Part of your circle is outside the area we cover (${m.radius} miles around ${m.region}).` : "");
+async function moveTo(lat, lon, label) {
+  here = [lat, lon]; hereLabel = label; openId = null;
+  ring.setLatLng(here).setRadius(radius * 1609.34); pin.setLatLng(here); map.fitBounds(ring.getBounds());
+  await refresh();
 }
 async function search(q) {
   const key = q.trim().toLowerCase().replace(/,?\s*(tx|texas)\.?$/, "").trim(), hit = DB.geo[key] || DB.geo[key.slice(0, 5)];
@@ -171,11 +201,11 @@ function restore() {
 }
 
 async function start() {
-  try { const r = await fetch("data/churches.json"); if (!r.ok) throw 0; DB = await r.json(); }
+  try { const r = await fetch("data/index.json"); if (!r.ok) throw 0; DB = { ...await r.json(), churches: [] }; }
   catch { return say("The church list didn't load. Refresh the page to try again."); }
-  const n = {}; DB.churches.forEach(c => n[c.d] = (n[c.d] || 0) + 1); DB.denoms = Object.keys(n).sort((a, b) => n[b] - n[a]);
-  const m = DB.meta; $("region").textContent = "· " + m.region; $("built").textContent = `Updated ${m.built}.`; $("credits").textContent = `Places: ${m.source}.`;
-  const at = restore(); here = at || m.center; hereLabel = at ? "your point" : m.region;
+  const first = DB.regions[0]; $("built").textContent = `Updated ${DB.built}.`; $("credits").textContent = `Places: ${DB.source}.`;
+  $("metro").innerHTML = `<option value="">Choose a metro</option>` + DB.regions.map(g => `<option value="${esc(g.id)}">${esc(g.name)}</option>`).join("");
+  const at = restore(); here = at || first.center; hereLabel = at ? "your point" : first.name;
   map = L.map("map", { preferCanvas: true }).setView(here, 10);
   L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", { maxZoom: 19, attribution: '© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>' }).addTo(map);
   ring = L.circle(here, { radius: 1, color: css("--brand"), weight: 2, fillOpacity: .04, interactive: false }).addTo(map); dots = L.layerGroup().addTo(map);
@@ -186,11 +216,12 @@ async function start() {
   // A shared link pasted into a tab that already has the site open changes only the hash, so apply it here.
   addEventListener("hashchange", () => {
     clearTimeout(timer); F = START(); radius = 15;
-    const to = restore(); $("place").value = ""; syncFilters(); moveTo(...(to || m.center), to ? "your point" : m.region);
+    const to = restore(); $("place").value = ""; syncFilters(); moveTo(...(to || first.center), to ? "your point" : first.name);
   });
   $("where").onsubmit = e => { e.preventDefault(); search($("place").value); };
+  $("metro").onchange = e => { const g = DB.regions.find(g => g.id === e.target.value); if (g) { $("place").value = ""; moveTo(...g.center, g.name); } };
   $("locate").onclick = () => navigator.geolocation ? navigator.geolocation.getCurrentPosition(p => moveTo(p.coords.latitude, p.coords.longitude, "you"), () => say("Your location isn't available. Enter a city or ZIP code instead.")) : say("Your browser can't share a location. Enter a city or ZIP code instead.");
-  let wait; $("miles").oninput = e => { radius = +e.target.value; $("milesOut").textContent = radius + " mi"; clearTimeout(wait); wait = setTimeout(update, 16); };
+  let wait; $("miles").oninput = e => { radius = +e.target.value; $("milesOut").textContent = radius + " mi"; clearTimeout(wait); wait = setTimeout(refresh, 16); };
   $("miles").onchange = () => moveTo(...here, hereLabel);
   $("groups").addEventListener("input", e => {
     const el = e.target, k = el.dataset.kind;

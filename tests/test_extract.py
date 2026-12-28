@@ -58,6 +58,13 @@ class Times(unittest.TestCase):
             ("Sunday 10:30am Wed. 7pm", [H(10, 30)], []),
             ("Worship with us | Saturdays 5 p.m. | Sundays 9, 10:15 & 11:30 a.m.", [H(9), H(10, 15), H(11, 30)], [H(17)]),
             ("Sunday worship 10:00 AM | read John 5:30 and Romans 8:28", [H(10)], []),
+            ("9:45 AM Sunday | Bible Study | 11 AM Sunday | Worship | 7 PM Wednesday | Bible Study", [H(11)], []),
+            ("Domingo às 11AM | Culto Sábado 7:30 PM", [H(11)], [H(19, 30)]),
+            ("Domingos | 9:45-11:00am Escuela Dominical | 11:00am-12:00pm Servicio y adoración | 6:00 PM Servicio | Miércoles", [H(11), H(18)], []),
+            ("HORARIOS DE SERVICIO | DOMINGOS | 10:00AM MIERCOLES | 7:30PM VIERNES | 7:30PM", [H(10)], []),
+            ("Escuela Dominical, 9: 45 A.M. | Domingo, 11: 00 A.M . | Miércoles, 7: 00 P.M.", [H(11)], []),
+            ("Sunday Mornings | Connect Groups - 10:00 am | Worship - 11:00 am | Sunday Evenings | 6:00 pm | Wednesday Evenings", [H(11), H(18)], []),
+            ("SUNDAY SERVICES | EARLY | 9 - 10:30 am | LATE | 11 - 12:30 pm | OUR LOCATION", [H(9), H(11)], []),
             ("Sunday 9 & 11 am worship", [H(9), H(11)], []),
             ("We meet on Sundays at 10AM at Dowell Middle School in McKinney", [H(10)], []),
             ("Sunday Celebration...........................11:00 am | Sunday School.........9:30 am", [H(11)], []),
@@ -73,6 +80,9 @@ class Location(unittest.TestCase):
         self.assertEqual(location_match(self.L, pg("131 Clark Road | Fort Plain, NY 13339")), "no")
         self.assertEqual(location_match(self.L, pg("Welcome home")), "unsure")
         self.assertEqual(location_match(self.L, pg("Addison Church, Huntersville, NC. | 704-949-2292")), "no")
+        near = lambda listing, z: z.startswith("750")
+        self.assertEqual(location_match(self.L, pg("1 Main St, Katy, TX 77449"), near), "no")
+        self.assertEqual(location_match(self.L, pg("1 Main St, Plano, TX 75023"), near), "unsure")
 
 class Ministries(unittest.TestCase):
     def test_tags(self):

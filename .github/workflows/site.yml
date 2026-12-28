@@ -8,7 +8,7 @@ concurrency: { group: site, cancel-in-progress: false }
 jobs:
   site:
     runs-on: ubuntu-latest
-    timeout-minutes: 90
+    timeout-minutes: 180
     environment: { name: github-pages, url: "${{ steps.deploy.outputs.page_url }}" }
     steps:
       - uses: actions/checkout@v4
@@ -20,11 +20,11 @@ jobs:
         run: |
           pip install -r requirements.txt
           python crawler/places.py
-          for i in 0 1 2 3; do python crawler/crawl.py --shard $i/4 & done; wait
+          for i in 0 1 2 3 4; do python crawler/crawl.py --shard $i/5 & done; wait
           python crawler/build.py
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add site/data/churches.json
+          git add site/data
           git diff --cached --quiet || (git commit -m "Refresh church data" && git push)
       - uses: actions/upload-pages-artifact@v3
         with: { path: site }

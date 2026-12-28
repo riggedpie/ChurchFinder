@@ -1,6 +1,9 @@
 {
-  "region": "Dallas, Texas",
-  "center": [32.7767, -96.797],
-  "radius_miles": 50,
+  "regions": [
+    { "id": "dallas", "name": "Dallas–Fort Worth", "center": [32.7767, -96.797], "radius_miles": 50 },
+    { "id": "houston", "name": "Houston", "center": [29.7604, -95.3698], "radius_miles": 50 },
+    { "id": "austin", "name": "Austin", "center": [30.2672, -97.7431], "radius_miles": 50 },
+    { "id": "san-antonio", "name": "San Antonio", "center": [29.4241, -98.4936], "radius_miles": 50 }
+  ],
   "user_agent": "ChurchFinderBot/1.0 (community church directory; respects robots.txt)"
 }

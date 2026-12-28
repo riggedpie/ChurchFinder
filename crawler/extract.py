@@ -64,7 +64,7 @@ TIME = re.compile(
     r"(?<![\d:/$.])(?<!\d-)(?:"
     r"(1[0-2]|0?[1-9])(?::\s?([0-5]\d)|([0-5]\d)(?=\s?[ap]\.?m))?\s*([ap])\.?\s?m\b\.?"      # 9am, 9:30 am, 930am
     r"|(1[0-2]|0?[1-9]):([0-5]\d)(?![\d:])"                                                     # 9:30
-    r"|(1[0-2]|[1-9])(?=(?:\s*(?:,|&|and|y|or)\s*(?:1[0-2]|[1-9])(?::[0-5]\d)?){1,4}\s*[ap]\.?m))", re.I)  # the 9 in "9 & 11am"
+    r"|(1[0-2]|[1-9])(?=(?:\s*(?:,|&|and|y|or|-|–|to)\s*(?:1[0-2]|[1-9])(?::[0-5]\d)?){1,4}\s*[ap]\.?m))", re.I)  # the 9 in "9 & 11am"
 WORSHIP = re.compile(r"worship(?! (practice|team|room|night))|(?<!community )(?<!customer )(?<!song )(?<!funeral )services?\b(?! project| opportunit| team)|gathering|"
                      r"adoraci[oó]n|servicios?|\bculto|contemporary|traditional|celebration|lord.s supper|breaking of bread|communion", re.I)
 CLASS = re.compile(r"(sunday|sabbath|church) school|stud(y|ies)|class(es)?\b|groups?\b|escuela|estudio|discipleship|prayer|oraci[oó]n|breakfast|coffee|donuts|lunch|dinner|meal|rehearsal|practice|"
@@ -117,11 +117,20 @@ def times_in(text):
         cell = lead.rsplit("|", 1)[-1]                                                              # "10:30 am on Sundays"
         back = list(TIME.finditer(cell))
         if back and len(cell) - back[-1].end() < 14 and not DAY.search(cell):
-            kind = label(cell[:back[-1].start()], True) or label(seg[:40].split("|")[0], False)
+            kind = label(cell[:back[-1].start()], True) or label(seg[:50], False)
             t = minutes(back[-1], None)
             if kind != "c" and 420 <= t <= 1230: found.append((key, t, kind == "w"))
+        if hits and i + 1 < len(days) and stop == days[i + 1].start():                               # "7 PM Wednesday" is not a Sunday time
+            m = hits[-1]
+            if re.fullmatch(r"\s*(on\s+)?", seg[m.end():]) and re.search(r"\|\s*$", seg[:m.start()]) \
+                    and not re.match(r"[\s|:@]*\d{1,2}(:\d\d)?\s?[ap]", text[days[i + 1].end():], re.I): hits.pop()
         if not hits: continue
-        def post(j): return seg[hits[j].end():hits[j + 1].start() if j + 1 < len(hits) else hits[j].end() + 45]
+        used = list(TIME.finditer(lead))
+        if used and label(lead, True) == "c": lead = lead[used[-1].end():]                                                       # that label belongs to an earlier time
+        def is_range_end(j): return 0 < j < len(hits) and re.fullmatch(r"\s*(-|–|—|to|until|a)\s*", seg[hits[j - 1].end():hits[j].start()], re.I)
+        def post(j):
+            if is_range_end(j + 1): j += 1
+            return seg[hits[j].end():hits[j + 1].start() if j + 1 < len(hits) else hits[j].end() + 45]
         def pre(j): return seg[hits[j - 1].end() if j else 0:hits[j].start()]
         def after(j): return next((k for c in post(j).split("|")[:2] if (k := label(c, False))), None)
         def before(j): return next((k for c in reversed(pre(j).split("|")) if (k := label(c, True))), None)
@@ -137,8 +146,9 @@ def times_in(text):
         for j in range(len(hits) - 2, -1, -1):                                                      # "9 & 11 am worship"
             if kinds[j] is None and re.fullmatch(r"\s*(,|&|/|and|or|y)+\s*", pre(j + 1), re.I): kinds[j] = kinds[j + 1]
         for j, m in enumerate(hits):
-            if j and re.fullmatch(r"\s*(-|–|—|to|until|a)\s*", pre(j), re.I): continue                # end of a range
+            if is_range_end(j): continue                # end of a range
             t = minutes(m, next((x[4] for x in hits[j + 1:j + 4] if x[4]), None))
+            if not m[4] and j + 1 < len(hits) and t >= 720 and t > minutes(hits[j + 1], None): t -= 720  # the 11 in "11 - 12:30 pm" is morning
             if t % 5 == 0 and kinds[j] != "c" and 420 <= t <= 1230: found.append((key, t, kinds[j] == "w"))
     return found
 
@@ -148,7 +158,7 @@ def services(pages):
     for p in pages:
         got = times_in(p["text"])
         labelled = [(d, t) for d, t, w in got if w]
-        use = labelled or [(d, t) for d, t, w in got if d == "sun"]
+        use = labelled if any(d == "sun" for d, _ in labelled) else labelled + [(d, t) for d, t, w in got if d == "sun"]
         # Saturday times are mostly events, so they only count when labelled as worship and seen by a service-times page or home page.
         out = {d: sorted({t for x, t in use if x == d}) for d in ("sun", "sat")}
         n = len(out["sun"]) + len(out["sat"])
@@ -208,7 +218,7 @@ def ministries(pages, link_list=()):
     return out, dedicated
 
 # ---------- Is this website really for this listing? ----------
-def location_match(listing, pages):
+def location_match(listing, pages, zip_is_near=None):
     """'yes', 'no' (site gives an address in another state) or 'unsure'. Map data sometimes links a same-named church elsewhere."""
     text = " ".join(p["text"] for p in pages)
     phone = re.sub(r"\D", "", listing.get("phone") or "")[-10:]
@@ -216,5 +226,8 @@ def location_match(listing, pages):
     if listing.get("zip") and re.search(r"\b%s\b" % listing["zip"], text): return "yes"
     texas = re.search(r"\bTX\b|\bTexas\b", text)
     if texas and listing.get("city") and re.search(r"\b%s\b" % re.escape(listing["city"]), text, re.I): return "yes"
+    # A Texas site whose every ZIP code is far from this listing is a same-named church in another city.
+    zips = set(re.findall(r"\b(?:TX|Texas)\b[,.]*[\s|]+(7[5-9]\d{3}|885\d\d)\b", text))
+    if zips and zip_is_near and not any(zip_is_near(listing, z) for z in zips): return "no"
     if texas: return "unsure"
     return "no" if re.search(r"\b(A[KLRZ]|C[AOT]|DE|FL|GA|HI|I[ADLN]|K[SY]|LA|M[ADEINOST]|N[CDEHJMVY]|O[HKR]|PA|RI|S[CD]|TN|UT|V[AT]|W[AIVY])\b[,.]*[\s|]+(\d{5}\b|\(?\d{3}\)?[-. ])", text) else "unsure"

@@ -1,5 +1,5 @@
-"""Step 3: combine places + crawled pages -> site/data/churches.json"""
-import collections, gzip, json, os, re, statistics, sys, time
+"""Step 3: combine places + crawled pages -> site/data/index.json plus one file per region"""
+import collections, gzip, json, math, os, re, statistics, sys, time
 from concurrent.futures import ProcessPoolExecutor
 from urllib.parse import urlparse
 sys.path.insert(0, os.path.dirname(__file__))
@@ -8,8 +8,21 @@ from extract import affiliation, belief, location_match, ministries, services
 NOT_PROTESTANT = re.compile(r"catholic (church|parish|community)|latter-day saints|jehovah.s witnesses|unitarian univers|orthodox (tewahedo|church)|tewahedo", re.I)
 STAGES = ("i", "a", "l", "n")  # infallible/inerrant, final authority, likely by affiliation, not found
 
+def zip_table(places):
+    """ZIP code -> typical position, from the listings themselves."""
+    z = collections.defaultdict(list)
+    for p in places:
+        if p["zip"]: z[p["zip"]].append((p["lat"], p["lon"]))
+    return {k: tuple(statistics.median(q[i] for q in v) for i in (0, 1)) for k, v in z.items()}
+
+def make_near(table):
+    prefixes = collections.defaultdict(list)
+    for k, v in table.items(): prefixes[k[:3]].append(v)
+    def close(p, spots, limit): return any(math.hypot((p["lat"] - a) * 69, (p["lon"] - b) * 59) <= limit for a, b in spots)
+    return lambda p, z: close(p, [table[z]], 30) if z in table else close(p, prefixes.get(z[:3], []), 30)
+
 def facts(job):
-    host, listings = job
+    host, listings, table = job
     fn = f"cache/pages/{re.sub(r'[^a-z0-9.-]', '_', host)}.json.gz"
     if not os.path.exists(fn): return host, {"status": "unreachable"}, {}
     with gzip.open(fn, "rt", encoding="utf8") as f: rec = json.load(f)
@@ -20,7 +33,7 @@ def facts(job):
     base = {"status": "ok", "at": rec["at"], "belief": belief(pages), "aff": affiliation(listings[0]["name"], pages),
             "svc": services(pages), "m": m, "ded": dedicated}
     own = {}
-    match = {p["id"]: location_match(p, pages) for p in listings}
+    match = {p["id"]: location_match(p, pages, make_near(table)) for p in listings}
     for p in listings:  # a campus with its own page gets that page's times
         path = urlparse(p["web"]).path.rstrip("/")
         if len(listings) > 1 and path:
@@ -32,19 +45,20 @@ def facts(job):
 
 def main():
     src = json.load(open("cache/places.json", encoding="utf8")); places = src["places"]
-    cfg = json.load(open("config.json"))
+    cfg = json.load(open("config.json", encoding="utf8"))
     by = collections.defaultdict(list)
     for p in places:
         if p["host"]: by[p["host"]].append(p)
+    table = zip_table(places)
     with ProcessPoolExecutor(min(8, os.cpu_count() or 2)) as ex:
-        res = {h: (f, o) for h, f, o in ex.map(facts, sorted(by.items()), chunksize=25)}
+        res = {h: (f, o) for h, f, o in ex.map(facts, [(h, l, table) for h, l in sorted(by.items())], chunksize=25)}
     out, stat = [], collections.Counter()
     for p in places:
         f, own = res.get(p["host"], ({"status": "nosite"}, {}))
         match = f.get("match", {}).get(p["id"])
         if match == "no": f, own = {"status": "mismatch", "at": f["at"]}, {}
         if f["status"] == "excluded": stat["excluded by site"] += 1; continue
-        c = {"id": p["id"][:13], "n": p["name"], "d": p["denom"], "y": p["lat"], "x": p["lon"], "s": f["status"]}
+        c = {"id": p["id"][:13], "r": p["region"], "n": p["name"], "d": p["denom"], "y": p["lat"], "x": p["lon"], "s": f["status"]}
         for k, v in (("w", p["web"]), ("p", p["phone"]), ("a", p["addr"]), ("c", p["city"]), ("z", p["zip"]), ("at", f.get("at"))):
             if v: c[k] = v
         if match == "unsure": c["uv"] = 1; stat["unsure location"] += 1
@@ -68,15 +82,27 @@ def main():
     # Offline lookup for ZIP codes and cities, taken from the listings themselves.
     geo = {}
     for key in ("zip", "city"):
-        g = collections.defaultdict(list)
+        g = collections.defaultdict(lambda: collections.defaultdict(list))
         for p in places:
-            if p[key]: g[p[key].strip().lower()].append((p["lat"], p["lon"]))
-        for k, v in g.items():
+            if p[key]: g[p[key].strip().lower()][p["region"]].append((p["lat"], p["lon"]))
+        for k, regions in g.items():
+            v = max(regions.values(), key=len)  # a name used in two metros goes to the one with more listings
             if len(v) >= 3: geo[k] = [round(statistics.median(q[i] for q in v), 4) for i in (0, 1)]
-    meta = {"region": cfg["region"], "center": cfg["center"], "radius": cfg["radius_miles"], "built": time.strftime("%Y-%m-%d"), "source": "Overture Maps " + src["release"]}
-    if len(out) < 0.5 * len(places) or stat["site ok"] < 0.3 * len(places) * 0.5: sys.exit(f"Refusing to publish: too little data {dict(stat)}")
     os.makedirs("site/data", exist_ok=True)
-    json.dump({"meta": meta, "geo": geo, "churches": out}, open("site/data/churches.json", "w", encoding="utf8"), ensure_ascii=False, separators=(",", ":"))
-    print(len(out), "churches", dict(stat), f"{os.path.getsize('site/data/churches.json')/1e6:.1f} MB")
+    regions = []
+    for g in cfg["regions"]:
+        mine = [c for c in out if c["r"] == g["id"]]; listed = sum(p["region"] == g["id"] for p in places)
+        readable = sum(c["s"] == "ok" for c in mine)
+        if not mine or len(mine) < 0.5 * listed or readable < 0.15 * listed: sys.exit(f"Refusing to publish {g['name']}: only {readable} readable sites for {listed} listings")
+        shown = [c for c in mine if c["b"] != "n"]
+        print(f"{g['name']}: {len(mine)} listings, {readable} sites read, {len(shown)} shown by default, {sum('t' in c for c in shown)} of those with times, {sum('sat' in c.get('t', {}) for c in shown)} Saturday, {sum(c['s'] == 'mismatch' for c in mine)} mismatched sites")
+        regions.append({"id": g["id"], "name": g["name"], "center": g["center"], "radius": g["radius_miles"], "churches": mine})
+    for g in regions:
+        rows = [{k: v for k, v in c.items() if k != "r"} for c in g.pop("churches")]
+        json.dump(rows, open(f"site/data/{g['id']}.json", "w", encoding="utf8"), ensure_ascii=False, separators=(",", ":"))
+    denoms = [d for d, _ in collections.Counter(c["d"] for c in out).most_common()]
+    json.dump({"built": time.strftime("%Y-%m-%d"), "source": "Overture Maps " + src["release"], "regions": regions, "denoms": denoms, "geo": geo},
+              open("site/data/index.json", "w", encoding="utf8"), ensure_ascii=False, separators=(",", ":"))
+    print(len(out), "churches", dict(stat))
 
 if __name__ == "__main__": main()

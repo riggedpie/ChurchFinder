@@ -1,11 +1,11 @@
 # Church Finder
 
-An interactive map of Protestant churches within 50 miles of Dallas, Texas, filtered by what each church says about Scripture, service times, age groups, community and interests.
+An interactive map of Protestant churches within 50 miles of Dallas–Fort Worth, Houston, Austin and San Antonio, filtered by what each church says about Scripture, service times, age groups, community and interests.
 
 ## How it works
 1. `crawler/places.py` lists churches from [Overture Maps](https://docs.overturemaps.org/guides/places) open data.
 2. `crawler/crawl.py` reads a few pages from each church's website. It obeys `robots.txt` and reads one page at a time per site.
-3. `crawler/extract.py` finds beliefs, service times and ministries by matching wording. `crawler/build.py` saves them to `site/data/churches.json`.
+3. `crawler/extract.py` finds beliefs, service times and ministries by matching wording. `crawler/build.py` saves one file per metro area in `site/data/`, so visitors only download the areas they search.
 4. `site/` is a static page. GitHub Pages hosts it, and `.github/workflows/site.yml` refreshes the data monthly.
 
 ## Scripture labels
@@ -30,7 +30,7 @@ python crawler/crawl.py
 python crawler/build.py
 python -m http.server 8137 --directory site
 ```
-To cover another area, change `config.json` and run these again.
+To cover another area, add it to `regions` in `config.json` and run these again.
 
 ## Publish on GitHub
 Push to a repository's `main` branch, then choose **Settings → Pages → Source: GitHub Actions**.

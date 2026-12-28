@@ -6,7 +6,7 @@ from collections import defaultdict
 from concurrent.futures import ThreadPoolExecutor
 from urllib.parse import urldefrag, urljoin, urlparse
 
-UA = json.load(open("config.json"))["user_agent"]
+UA = json.load(open("config.json", encoding="utf8"))["user_agent"]
 OUT = "cache/pages"
 # (pattern, how many pages of this kind to read), in priority order
 KINDS = [
