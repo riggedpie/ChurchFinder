@@ -126,7 +126,7 @@ function drawMap() {
   dots.clearLayers(); marks.clear(); ring.setLatLng(here).setRadius(radius * 1609.34); pin.setLatLng(here);
   for (const c of [...results].reverse()) {
     const color = css(BELIEF[c.b][1]);
-    const m = L.circleMarker([c.y, c.x], c.b === "l" ? { radius: 5, weight: 2.5, color, fillColor: "#0b0b0b", fillOpacity: 1 } : { radius: 6, weight: 1.5, color: "#0b0b0b", fillColor: color, fillOpacity: .92 });
+    const m = L.circleMarker([c.y, c.x], c.b === "l" ? { radius: 5.5, weight: 3, color, fillColor: "#0b0b0b", fillOpacity: 1 } : { radius: 6, weight: 1.5, color: "#0b0b0b", fillColor: color, fillOpacity: .92 });
     m.bindPopup(() => `<b>${esc(c.n)}</b>${times(c)}${badge(c)}`, { autoPan: false }).on("click", () => open(c.id, true));
     m.addTo(dots); marks.set(c.id, m);
   }

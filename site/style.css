@@ -1,7 +1,7 @@
 /* riggedpie style guide: colours, type, radius and focus. Dark only, as in the guide. */
-:root{--bg:#0b0b0b;--card:#151515;--tint:#1c1c1c;--ink:#ededed;--soft:#8c8c8c;--line:#ededed24;--brand:#ff7f2a;--brand-soft:#f16141;--on:#0b0b0b;--focus:#ededed;--i:#ff7f2a;--a:#ededed;--l:#f16141;--n:#8c8c8c;
+:root{--bg:#0b0b0b;--card:#151515;--tint:#1c1c1c;--ink:#ededed;--soft:#8c8c8c;--line:#ededed24;--brand:#ff7f2a;--brand-soft:#f16141;--on:#0b0b0b;--focus:#ededed;--i:#ff7f2a;--a:#ededed;--l:#ff7f2a;--n:#8c8c8c;
 --sans:"Space Grotesk Variable","Space Grotesk",ui-sans-serif,system-ui,sans-serif;--mono:"Space Mono",ui-monospace,monospace;color-scheme:dark}
-.leaflet-tile-pane{filter:invert(1) grayscale(1) brightness(.8) contrast(.95)}
+.leaflet-tile-pane{filter:invert(1) hue-rotate(180deg) saturate(.65) brightness(1.2) contrast(.92)}
 *{box-sizing:border-box}[hidden]{display:none!important}
 body{margin:0;height:100dvh;display:flex;flex-direction:column;background:var(--bg);color:var(--ink);font:15px/1.5 var(--sans)}
 h1,h2,h3,p,ul{margin:0;padding:0}h1,h2{font-weight:500;letter-spacing:-.02em}h1{font-size:1.35rem;white-space:nowrap}h2{font-size:1.15rem}
