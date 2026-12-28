@@ -20,17 +20,19 @@
     <button class="primary">Search</button>
     <button type="button" id="locate">Use my location</button>
   </form>
-  <label class="range">Within <output id="milesOut"></output> <input type="range" id="miles" min="1" max="50"></label>
+  <label class="range" id="range">Within <output id="milesOut"></output> <input type="range" id="miles" min="1" max="50"></label>
   <div class="actions">
-    <button type="button" id="openFilters">Filters <b id="nActive"></b></button>
+    <button type="button" id="openFilters" aria-controls="filters" aria-expanded="false">Filters <b id="nActive"></b></button>
     <button type="button" id="openSaved">Saved <b id="nSaved"></b></button>
   </div>
 </header>
 <p id="notice" role="status" hidden></p>
 <main data-view="list">
   <aside id="filters" aria-label="Filters">
-    <div class="fhead"><h2>Filters</h2><button type="button" id="clear" class="link">Clear all</button><button type="button" id="closeFilters" class="primary">Show results</button></div>
+    <div class="fhead"><h2>Filters</h2><button type="button" id="clear" class="link">Clear all</button></div>
+    <div id="rangeSlot"></div>
     <div id="groups"></div>
+    <div class="ffoot"><button type="button" id="closeFilters" class="primary">Show results</button></div>
   </aside>
   <section id="results" aria-label="Results">
     <div class="rhead">
@@ -41,13 +43,16 @@
     <button type="button" id="more" hidden>Show more</button>
   </section>
   <section id="map" aria-label="Map"></section>
-  <button type="button" id="swap" class="primary">Map</button>
 </main>
+<nav id="tabs" aria-label="View">
+  <button type="button" data-view="list" aria-pressed="true">List</button>
+  <button type="button" data-view="map" aria-pressed="false">Map</button>
+</nav>
 <dialog id="saved" aria-labelledby="savedTitle">
   <div class="fhead"><h2 id="savedTitle">Compare saved churches</h2><button type="button" id="closeSaved">Close</button></div>
   <div id="compare"></div>
 </dialog>
-<footer><span id="built"></span> Results come from church websites read by a program, so confirm times before you go. A listing is not an endorsement. <span id="credits"></span></footer>
+<footer id="foot"><span id="built"></span> Results come from church websites read by a program, so confirm times before you go. A listing is not an endorsement. <span id="credits"></span></footer>
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
 <script src="app.js"></script>
 </body>

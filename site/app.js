@@ -12,20 +12,25 @@ const TAGS = {
   interests: ["Hobbies & interests", { sports: "Sports", fitness: "Fitness", outdoors: "Outdoors", crafts: "Crafts", music: "Choir & music", books: "Book clubs", games: "Games", motor: "Cars & motorcycles", food: "Shared meals" }],
   support: ["Also offers", { recovery: "Recovery", grief: "Grief & divorce care", special: "Special needs", spanish: "Spanish", online: "Livestream" }],
 };
+// Most listings in this group simply don't state a denomination.
+const tradition = d => d.startsWith("Non-denom") ? "Non-denom / other" : d;
 const LABEL = Object.assign({}, ...Object.values(TAGS).map(t => t[1]));
 const TIMES = { early: ["Before 10 AM", 0, 599], mid: ["10 AM to noon", 600, 720], late: ["After noon", 721, 1440] };
 const START = () => ({ day: "", time: "", belief: ["i", "a", "l"], tags: [], ded: false, den: [], name: "", sort: "near" });
 let DB, here, hereLabel, radius = 15, F = START(), shown = 40, results = [], openId = null;
 let saved = new Set(JSON.parse(localStorage.getItem("saved") || "[]"));
+const phone = matchMedia("(max-width: 700px)");
 let map, dots, ring, pin; const marks = new Map();
 
 const clock = m => `${(Math.floor(m / 60) + 11) % 12 + 1}${m % 60 ? ":" + String(m % 60).padStart(2, "0") : ""} ${m < 720 ? "AM" : "PM"}`;
+// "9:15, 11 AM" instead of "9:15 AM, 11 AM"
+const span = t => t.map((m, i) => i < t.length - 1 && (m < 720) === (t[i + 1] < 720) ? clock(m).slice(0, -3) : clock(m)).join(", ");
 function miles(a, b, c, d) {
   const r = Math.PI / 180, h = Math.sin((c - a) * r / 2) ** 2 + Math.cos(a * r) * Math.cos(c * r) * Math.sin((d - b) * r / 2) ** 2;
   return 7917.6 * Math.asin(Math.sqrt(h));
 }
 const css = v => getComputedStyle(document.documentElement).getPropertyValue(v).trim();
-function say(t) { $("notice").textContent = t || ""; $("notice").hidden = !t; }
+function say(t) { $("notice").textContent = t || ""; $("notice").hidden = !t; map?.invalidateSize(); }
 
 // ---------- Filtering ----------
 function passes(c, f, skip) {
@@ -85,14 +90,16 @@ function counts(near) {
   for (const k in BELIEF) set("belief:" + k, b.filter(c => c.b === k).length);
   for (const k of DB.denoms) set("den:" + k, d.filter(c => c.d === k).length);
   const n = F.tags.length + F.den.length + !!F.day + !!F.time + !!F.name + !!F.ded + (F.belief.join("") !== "ial");
+  document.querySelectorAll("#groups details").forEach(d => { const k = picked(d), b = d.querySelector(".picked"); b.textContent = d.querySelector("[data-kind=belief]") ? "Changed" : `${k} on`; b.hidden = !k; });
+  $("closeFilters").textContent = `Show ${results.length.toLocaleString()} ${results.length === 1 ? "church" : "churches"}`;
   $("nActive").textContent = n || ""; $("nSaved").textContent = saved.size || "";
 }
 
 // ---------- Drawing ----------
 function times(c) {
   if (!c.t) return `<p class="meta">${c.s === "nosite" ? "No website listed" : c.s === "mismatch" ? "Linked website was for another church" : c.s === "ok" ? "Service times not found" : "Website could not be read"}</p>`;
-  const d = [["sat", "Sat"], ["sun", "Sun"]].filter(([k]) => c.t[k]).map(([k, l]) => `${l} ${c.t[k].map(clock).join(", ")}`).join(" · ");
-  return `<p class="times">${d}${c.multi ? " <small>(may be another campus)</small>" : c.tq ? " <small>(unconfirmed)</small>" : ""}</p>`;
+  const d = [["sat", "Sat"], ["sun", "Sun"]].filter(([k]) => c.t[k]).map(([k, l]) => `<span class="when"><b>${l}</b> ${span(c.t[k])}</span>`).join(" ");
+  return `<p class="times">${d}</p>${c.multi || c.tq ? `<p class="note">${c.multi ? "Times may be for another campus" : "Times unconfirmed"}</p>` : ""}`;
 }
 const badge = c => `<span class="badge" style="--c:var(${BELIEF[c.b][1]})"><span class="dot"></span> ${BELIEF[c.b][0]}${c.b === "l" ? ": " + esc(c.af) : ""}</span>`;
 function details(c) {
@@ -108,10 +115,10 @@ function details(c) {
     ${c.at ? `<p class="meta">Website checked ${esc(c.at)}</p>` : ""}</div>`;
 }
 function drawList() {
-  $("count").innerHTML = `<b>${results.length.toLocaleString()}</b> within ${radius} mi of ${esc(hereLabel)}`;
+  $("count").innerHTML = `<b>${results.length.toLocaleString()}</b> ${phone.matches ? `<button type="button" class="link" data-range>within ${radius} mi</button>` : `within ${radius} mi`} of ${esc(hereLabel)}`;
   $("list").innerHTML = results.slice(0, shown).map(c => `<li data-id="${esc(c.id)}" class="${c.id === openId ? "on" : ""}">
     <div class="top"><h3><button type="button" aria-expanded="${c.id === openId}">${esc(c.n)}</button></h3><button type="button" class="star" aria-pressed="${saved.has(c.id)}" aria-label="Save ${esc(c.n)}">${saved.has(c.id) ? "★" : "☆"}</button></div>
-    <p class="meta">${c.dist.toFixed(1)} mi · ${esc(c.c || "")} · ${esc(c.d)}</p>${times(c)}${badge(c)}${c.id === openId ? details(c) : ""}</li>`).join("")
+    ${times(c)}<p class="meta">${[c.dist.toFixed(1) + " mi", esc(c.c), esc(tradition(c.d))].filter(Boolean).join(" · ")}</p>${badge(c)}${c.id === openId ? details(c) : ""}</li>`).join("")
     || `<li class="empty">No churches match. Try a longer distance or fewer filters.</li>`;
   $("more").hidden = results.length <= shown;
 }
@@ -144,32 +151,39 @@ async function compare() {
   for (const c of DB.churches) c.dist = miles(here[0], here[1], c.y, c.x);
   const s = DB.churches.filter(c => saved.has(c.id));
   const row = (h, f) => `<tr><th scope="row">${h}</th>${s.map(c => `<td>${f(c)}</td>`).join("")}</tr>`;
-  $("compare").innerHTML = s.length ? `<table>${row("Church", c => `<b>${esc(c.n)}</b><br><button type="button" class="link" data-drop="${esc(c.id)}">Remove</button>`)}${row("Distance", c => c.dist.toFixed(1) + " mi")}${row("Services", times)}${row("Scripture", c => badge(c) + (c.q ? `<p class="quote">“${esc(c.q)}”</p>` : ""))}${row("Tradition", c => esc(c.d))}${row("Offers", c => (c.m || []).map(k => LABEL[k]).join(", ") || "Not found")}${row("Links", c => link(c.w, "Website") || "None listed")}</table>` : "<p>Nothing saved yet. Select the star next to a church to compare it here.</p>";
+  $("compare").innerHTML = s.length ? `<table>${row("Church", c => `<b>${esc(c.n)}</b><br><button type="button" class="link" data-drop="${esc(c.id)}">Remove</button>`)}${row("Distance", c => c.dist.toFixed(1) + " mi")}${row("Services", times)}${row("Scripture", c => badge(c) + (c.q ? `<p class="quote">“${esc(c.q)}”</p>` : ""))}${row("Tradition", c => esc(tradition(c.d)))}${row("Offers", c => (c.m || []).map(k => LABEL[k]).join(", ") || "Not found")}${row("Links", c => link(c.w, "Website") || "None listed")}</table>` : "<p>Nothing saved yet. Select the star next to a church to compare it here.</p>";
 }
 
 // ---------- Filter panel ----------
 function buildFilters() {
   const chip = (kind, k, label) => `<label class="chip"><input type="checkbox" data-kind="${kind}" value="${esc(k)}"><span>${esc(label)}<small data-n="${kind === "tags" ? "tag" : kind}:${esc(k)}"></small></span></label>`;
   const radio = (kind, k, label) => `<label class="chip"><input type="radio" name="${kind}" data-kind="${kind}" value="${k}"><span>${label}</span></label>`;
-  const box = (title, body, hint) => `<fieldset><legend>${title}</legend><div class="opts">${body}</div>${hint ? `<p class="hint">${hint}</p>` : ""}</fieldset>`;
+  const box = (title, body, hint, open) => `<details${open ? " open" : ""}><summary>${title}<b class="picked" hidden></b></summary><div class="opts" role="group" aria-label="${title}">${body}</div>${hint ? `<p class="hint">${hint}</p>` : ""}</details>`;
   $("groups").innerHTML =
-    box("What they say about Scripture", Object.entries(BELIEF).map(([k, [l, c]]) => `<label class="row"><input type="checkbox" data-kind="belief" value="${k}"><span class="dot" style="--c:var(${c})"></span>${l}<small data-n="belief:${k}"></small></label>`).join(""), "“Not found” means our reader found no wording, not that they disagree.") +
-    box("Service day", radio("day", "", "Any") + radio("day", "sun", "Sunday") + radio("day", "sat", "Saturday")) +
-    box("Service time", radio("time", "", "Any") + Object.entries(TIMES).map(([k, [l]]) => radio("time", k, l)).join("")) +
+    box("View of Scripture", Object.entries(BELIEF).map(([k, [l, c]]) => `<label class="row"><input type="checkbox" data-kind="belief" value="${k}"><span class="dot" style="--c:var(${c})"></span>${l}<small data-n="belief:${k}"></small></label>`).join(""), "“Likely” means their site names a group, such as the Southern Baptist Convention, whose beliefs say so. “Not found” means our reader found no wording, not that they disagree.", true) +
+    box("Service day", radio("day", "", "Any") + radio("day", "sun", "Sunday") + radio("day", "sat", "Saturday"), "", true) +
+    box("Service time", radio("time", "", "Any") + Object.entries(TIMES).map(([k, [l]]) => radio("time", k, l)).join(""), "", true) +
     Object.entries(TAGS).map(([g, [title, tags]]) => box(title, Object.entries(tags).map(([k, l]) => chip("tags", k, l)).join("") + (g === "focus" ? `<label class="row"><input type="checkbox" data-kind="ded">Has its own page for this</label>` : ""), g === "interests" ? "Few churches list hobbies online, so this can hide good matches." : "")).join("") +
-    box("Tradition", DB.denoms.map(d => chip("den", d, d)).join("")) +
+    box("Tradition", DB.denoms.map(d => chip("den", d, tradition(d))).join("")) +
     box("Church name", `<input class="name" id="name" type="search" aria-label="Church name" placeholder="Search by name">`);
 }
 function syncFilters() {
   document.querySelectorAll("#groups [data-kind]").forEach(e => { const k = e.dataset.kind; e.checked = k === "ded" ? F.ded : Array.isArray(F[k]) ? F[k].includes(e.value) : F[k] === e.value; });
   $("name").value = F.name; $("sort").value = F.sort; $("miles").value = radius; $("milesOut").textContent = radius + " mi";
+  document.querySelectorAll("#groups details").forEach(d => { if (picked(d)) d.open = true; });
+}
+// How many choices in a group differ from the default, so a collapsed group still shows that it is in use.
+function picked(d) {
+  if (d.querySelector("#name")) return F.name ? 1 : 0;
+  if (d.querySelector("[data-kind=belief]")) return F.belief.join("") !== "ial" ? 1 : 0;
+  return d.querySelectorAll("input[type=checkbox]:checked").length + [...d.querySelectorAll("input[type=radio]:checked")].filter(r => r.value).length;
 }
 
 // ---------- Location and shareable link ----------
 async function moveTo(lat, lon, label) {
   here = [lat, lon]; hereLabel = label; openId = null;
   ring.setLatLng(here).setRadius(radius * 1609.34); pin.setLatLng(here); map.fitBounds(ring.getBounds());
-  await refresh();
+  await refresh(); map.fitBounds(ring.getBounds());
 }
 async function search(q) {
   const key = q.trim().toLowerCase().replace(/,?\s*(tx|texas)\.?$/, "").trim(), hit = DB.geo[key] || DB.geo[key.slice(0, 5)];
@@ -235,10 +249,28 @@ async function start() {
   $("sort").onchange = e => { F.sort = e.target.value; update(); };
   $("more").onclick = () => { shown += 40; drawList(); };
   $("list").onclick = e => { const li = e.target.closest("li[data-id]"); if (!li || e.target.closest("a")) return; if (e.target.closest(".star")) return star(li.dataset.id); if (!e.target.closest(".more")) open(li.dataset.id); };
-  $("openFilters").onclick = () => $("filters").classList.toggle("open"); $("closeFilters").onclick = () => $("filters").classList.remove("open");
+  const showFilters = on => {
+    $("filters").classList.toggle("open", on); $("openFilters").setAttribute("aria-expanded", on);
+    if (on) $("clear").focus({ preventScroll: true }); else $("openFilters").focus();
+  };
+  $("openFilters").onclick = () => showFilters(!$("filters").classList.contains("open")); $("closeFilters").onclick = () => showFilters(false);
+  $("count").onclick = e => { if (e.target.closest("[data-range]")) { showFilters(true); $("filters").scrollTop = 0; $("miles").focus(); } };
+  addEventListener("keydown", e => { if (e.key === "Escape" && !$("saved").open && $("filters").classList.contains("open")) showFilters(false); });
   $("openSaved").onclick = () => { compare(); $("saved").showModal(); }; $("closeSaved").onclick = () => $("saved").close();
   $("compare").onclick = e => { const id = e.target.dataset.drop; if (id) { star(id); compare(); } };
-  $("swap").onclick = () => { const v = document.querySelector("main"), toMap = v.dataset.view === "list"; v.dataset.view = toMap ? "map" : "list"; $("swap").textContent = toMap ? "List" : "Map"; if (toMap) { map.invalidateSize(); map.fitBounds(ring.getBounds()); } };
+  $("tabs").onclick = e => {
+    const view = e.target.dataset.view; if (!view) return;
+    document.querySelector("main").dataset.view = view;
+    document.querySelectorAll("#tabs button").forEach(b => b.setAttribute("aria-pressed", b.dataset.view === view));
+    if (view === "map") { map.invalidateSize(); map.fitBounds(ring.getBounds()); }
+  };
+  // On phones the distance slider sits in the filter panel and the footer at the end of the list, which leaves room for results.
+  const place = () => {
+    if (phone.matches) { $("rangeSlot").append($("range")); $("results").append($("foot")); }
+    else { document.querySelector("header .actions").before($("range")); document.body.append($("foot")); }
+    map.invalidateSize(); map.fitBounds(ring.getBounds()); drawList();
+  };
+  phone.addEventListener("change", place); place();
   matchMedia("(prefers-color-scheme: dark)").addEventListener("change", drawMap);
 }
 start();
