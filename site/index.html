@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Church Finder</title>
+<meta name="description" content="Find Protestant churches that hold to the authority of Scripture, by distance, service time and community.">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='7' fill='%23155e4b'/><path d='M14.5 6h3v6H23v3h-5.500v11h-3V15H9v-3h5.500z' fill='white'/></svg>">
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+  <h1>Church Finder <span id="region"></span></h1>
+  <form id="where">
+    <label class="sr" for="place">City, ZIP code or address</label>
+    <input id="place" autocomplete="postal-code" placeholder="City, ZIP or address">
+    <button class="primary">Search</button>
+    <button type="button" id="locate">Use my location</button>
+  </form>
+  <label class="range">Within <output id="milesOut"></output> <input type="range" id="miles" min="1" max="50"></label>
+  <div class="actions">
+    <button type="button" id="openFilters">Filters <b id="nActive"></b></button>
+    <button type="button" id="openSaved">Saved <b id="nSaved"></b></button>
+  </div>
+</header>
+<p id="notice" role="status" hidden></p>
+<main data-view="list">
+  <aside id="filters" aria-label="Filters">
+    <div class="fhead"><h2>Filters</h2><button type="button" id="clear" class="link">Clear all</button><button type="button" id="closeFilters" class="primary">Show results</button></div>
+    <div id="groups"></div>
+  </aside>
+  <section id="results" aria-label="Results">
+    <div class="rhead">
+      <p id="count" aria-live="polite"></p>
+      <label>Sort <select id="sort"><option value="near">Nearest</option><option value="belief">Clearest on Scripture</option><option value="early">Earliest service</option></select></label>
+    </div>
+    <ul id="list"></ul>
+    <button type="button" id="more" hidden>Show more</button>
+  </section>
+  <section id="map" aria-label="Map"></section>
+  <button type="button" id="swap" class="primary">Map</button>
+</main>
+<dialog id="saved" aria-labelledby="savedTitle">
+  <div class="fhead"><h2 id="savedTitle">Compare saved churches</h2><button type="button" id="closeSaved">Close</button></div>
+  <div id="compare"></div>
+</dialog>
+<footer><span id="built"></span> Results come from church websites read by a program, so confirm times before you go. A listing is not an endorsement. <span id="credits"></span></footer>
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
+<script src="app.js"></script>
+</body>
+</html>

@@ -1,0 +1,6 @@
+{
+  "region": "Dallas, Texas",
+  "center": [32.7767, -96.797],
+  "radius_miles": 50,
+  "user_agent": "ChurchFinderBot/1.0 (community church directory; respects robots.txt)"
+}
